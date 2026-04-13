@@ -1,0 +1,475 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<title>BombRun v3 - Hand Gesture Game</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { background: #0a0a0f; font-family: 'Segoe UI', sans-serif; overflow: hidden; height: 100vh; width: 100vw; }
+
+  #homeScreen {
+    position: absolute; inset: 0;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    background: radial-gradient(ellipse at center, #1a0030 0%, #0a0a0f 70%);
+    z-index: 100;
+  }
+  #homeScreen h1 {
+    font-size: 52px; font-weight: 900; letter-spacing: 4px;
+    background: linear-gradient(135deg, #ff00ff, #00ffff, #ff6600);
+    -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+    animation: titlePulse 2s ease-in-out infinite alternate;
+    text-transform: uppercase;
+  }
+  @keyframes titlePulse { from{filter:brightness(1)} to{filter:brightness(1.5)} }
+  .subtitle { color: #888; font-size: 13px; letter-spacing: 6px; text-transform: uppercase; margin: 8px 0 28px; }
+  .scoreBoard {
+    display: flex; gap: 40px; margin: 0 0 36px;
+    background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.08);
+    border-radius: 16px; padding: 18px 40px;
+  }
+  .scoreItem { text-align: center; }
+  .scoreLabel { font-size: 11px; color: #666; letter-spacing: 3px; text-transform: uppercase; }
+  .scoreValue { font-size: 34px; font-weight: 700; color: #fff; }
+  .scoreValue.high { color: #ffcc00; }
+  #startBtn {
+    padding: 15px 48px; font-size: 17px; font-weight: 700; letter-spacing: 3px;
+    text-transform: uppercase; border: none; border-radius: 50px; cursor: pointer;
+    background: linear-gradient(135deg, #ff00ff, #7700ff); color: #fff;
+    animation: btnGlow 2s ease-in-out infinite alternate;
+  }
+  @keyframes btnGlow {
+    from{box-shadow:0 0 20px rgba(255,0,255,0.4)}
+    to{box-shadow:0 0 40px rgba(119,0,255,0.8),0 0 80px rgba(255,0,255,0.3)}
+  }
+  #startBtn:hover { transform: scale(1.05); }
+  .instructions { margin-top: 26px; color: #555; font-size: 12px; text-align: center; line-height: 2; }
+  .instructions span { color: #aaa; }
+  .instructions .warn { color: #44ff88; }
+  #permMsg { color: #ff6600; font-size: 13px; margin-top: 10px; text-align: center; max-width: 380px; }
+
+  #gameScreen { position: absolute; inset: 0; display: none; }
+  #videoEl { position: absolute; top:0; left:0; width:100%; height:100%; object-fit:cover; transform:scaleX(-1); opacity:0.25; }
+  #gameCanvas { position: absolute; top:0; left:0; width:100%; height:100%; }
+
+  #hud {
+    position: absolute; top:18px; left:18px; right:18px;
+    display:flex; justify-content:space-between; align-items:flex-start; pointer-events:none;
+  }
+  .hudBox {
+    background: rgba(0,0,0,0.65); border: 1px solid rgba(255,255,255,0.1);
+    border-radius: 12px; padding: 8px 18px; text-align: center;
+  }
+  .hudLabel { font-size:10px; color:#777; letter-spacing:3px; text-transform:uppercase; }
+  .hudVal { font-size:26px; font-weight:700; color:#fff; }
+  .hudVal.sc { color:#00ffcc; }
+
+  #gestureIndicator {
+    position: absolute; bottom:28px; left:50%; transform:translateX(-50%);
+    background: rgba(0,0,0,0.75); border: 1px solid rgba(255,255,255,0.12);
+    border-radius: 50px; padding:9px 26px; font-size:13px; color:#aaa;
+    letter-spacing:2px; text-transform:uppercase; white-space:nowrap;
+  }
+  .go { color:#00ff88 !important; border-color:rgba(0,255,136,0.4) !important; }
+  .stop { color:#ff4444 !important; border-color:rgba(255,68,68,0.4) !important; }
+
+  #devCredit {
+    position: absolute; bottom:14px; right:18px;
+    font-size:10px; color:rgba(255,255,255,0.18); letter-spacing:2px;
+    text-transform:uppercase; pointer-events:none;
+  }
+  #devCredit span { color:rgba(255,100,255,0.5); font-weight:700; }
+
+  #gameOverScreen {
+    position: absolute; inset:0; display:none;
+    flex-direction:column; align-items:center; justify-content:center;
+    background: rgba(0,0,0,0.88); z-index:50;
+  }
+  #gameOverScreen h2 {
+    font-size:58px; font-weight:900; text-transform:uppercase; letter-spacing:6px;
+    background: linear-gradient(135deg,#ff4444,#ff6600);
+    -webkit-background-clip:text; -webkit-text-fill-color:transparent;
+    animation: shake 0.5s ease-in-out;
+  }
+  @keyframes shake { 0%,100%{transform:translateX(0)} 20%{transform:translateX(-10px)} 40%{transform:translateX(10px)} 60%{transform:translateX(-8px)} 80%{transform:translateX(8px)} }
+  .goReason { font-size:15px; color:#ff8844; margin:6px 0 16px; letter-spacing:2px; text-transform:uppercase; }
+  .goScore { font-size:78px; font-weight:900; color:#fff; line-height:1; }
+  .goLabel { font-size:11px; color:#666; letter-spacing:4px; text-transform:uppercase; margin-bottom:6px; }
+  .goHigh { font-size:18px; color:#ffcc00; margin:8px 0 28px; }
+  #restartBtn {
+    padding:13px 38px; font-size:15px; font-weight:700; letter-spacing:2px;
+    text-transform:uppercase; border:2px solid #ff00ff; background:transparent;
+    color:#ff00ff; border-radius:50px; cursor:pointer; transition:all 0.2s;
+  }
+  #restartBtn:hover { background:#ff00ff; color:#fff; }
+</style>
+</head>
+<body>
+
+<div id="homeScreen">
+  <h1>BombRun</h1>
+  <div class="subtitle">Hand Gesture Survival</div>
+  <div class="scoreBoard">
+    <div class="scoreItem"><div class="scoreLabel">Last Score</div><div class="scoreValue" id="homeScore">0</div></div>
+    <div class="scoreItem"><div class="scoreLabel">Best Score</div><div class="scoreValue high" id="homeHigh">0</div></div>
+  </div>
+  <button id="startBtn" onclick="startGame()">&#9654; Start Game</button>
+  <div class="instructions">
+    <span>Open Palm</span> = Move &nbsp;|&nbsp; <span>Close Fist</span> = Stop<br>
+    Avoid <span>bombs</span> before they explode<br>
+    <span class="warn">DON'T HIT THE PIPES — instant death!</span>
+  </div>
+  <div id="permMsg"></div>
+</div>
+
+<div id="gameScreen">
+  <video id="videoEl" autoplay muted playsinline></video>
+  <canvas id="gameCanvas"></canvas>
+  <div id="hud">
+    <div class="hudBox"><div class="hudLabel">Score</div><div class="hudVal sc" id="scoreDisplay">0</div></div>
+    <div class="hudBox"><div class="hudLabel">Best</div><div class="hudVal" id="highDisplay">0</div></div>
+  </div>
+  <div id="gestureIndicator">Waiting for hand...</div>
+  <div id="devCredit">Developed by <span>Vishnu M</span></div>
+</div>
+
+<div id="gameOverScreen">
+  <h2 id="goTitle">Out!</h2>
+  <div class="goReason" id="goReason"></div>
+  <div class="goLabel">Your Score</div>
+  <div class="goScore" id="goScoreVal">0</div>
+  <div class="goHigh" id="goHighMsg"></div>
+  <button id="restartBtn" onclick="restartGame()">&#8635; Play Again</button>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
+
+<script>
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+const video = document.getElementById('videoEl');
+
+let W, H;
+function resize() { W = canvas.width = window.innerWidth; H = canvas.height = window.innerHeight; }
+resize();
+window.addEventListener('resize', resize);
+
+let score = 0, highScore = 0, lastScore = 0;
+let gameRunning = false;
+let handOpen = false, handX = 0.5, handY = 0.5, cameraReady = false;
+let frameCount = 0, bombSpawnRate = 140;
+let deathReason = '';
+
+const char = { x: 0, y: 0, vx: 0, vy: 0, r: 20, trail: [] };
+const bombs = [];
+let particles = [];
+let explosionFlash = 0;
+
+const pipes = [];
+const PIPE_W = 70;
+const GAP = 200;
+const PIPE_SPEED_BASE = 2.5;
+let pipeSpeed = PIPE_SPEED_BASE;
+
+function spawnPipe() {
+  const minTop = 80;
+  const maxTop = H - GAP - 80;
+  const topH = minTop + Math.random() * (maxTop - minTop);
+  pipes.push({ x: W + PIPE_W, topH });
+}
+
+function drawPipe(p) {
+  const x = p.x, topH = p.topH, botY = topH + GAP;
+
+  const tg = ctx.createLinearGradient(x, 0, x + PIPE_W, 0);
+  tg.addColorStop(0, '#3a8c1a'); tg.addColorStop(0.3, '#5ec42a');
+  tg.addColorStop(0.7, '#4aad20'); tg.addColorStop(1, '#2d7010');
+
+  const capW = PIPE_W + 14, capX = x - 7;
+  const cg = ctx.createLinearGradient(capX, 0, capX + capW, 0);
+  cg.addColorStop(0, '#2d7010'); cg.addColorStop(0.25, '#5ec42a');
+  cg.addColorStop(0.75, '#4aad20'); cg.addColorStop(1, '#1e5008');
+
+  ctx.fillStyle = tg; ctx.fillRect(x, 0, PIPE_W, topH - 14);
+  ctx.fillStyle = cg; ctx.fillRect(capX, topH - 28, capW, 28);
+  ctx.strokeStyle = '#1a4a08'; ctx.lineWidth = 2;
+  ctx.strokeRect(x, 0, PIPE_W, topH - 14);
+  ctx.strokeRect(capX, topH - 28, capW, 28);
+
+  ctx.fillStyle = tg; ctx.fillRect(x, botY + 14, PIPE_W, H - botY - 14);
+  ctx.fillStyle = cg; ctx.fillRect(capX, botY, capW, 28);
+  ctx.strokeStyle = '#1a4a08'; ctx.lineWidth = 2;
+  ctx.strokeRect(x, botY + 14, PIPE_W, H - botY - 14);
+  ctx.strokeRect(capX, botY, capW, 28);
+
+  ctx.fillStyle = 'rgba(255,255,255,0.08)';
+  ctx.fillRect(x + 6, 0, 10, topH - 14);
+  ctx.fillRect(x + 6, botY + 14, 10, H - botY - 14);
+}
+
+function checkPipeCollision() {
+  for (const p of pipes) {
+    const capX = p.x - 7, capW = PIPE_W + 14;
+    if (char.x + char.r > p.x && char.x - char.r < p.x + PIPE_W) {
+      if (char.y - char.r < p.topH - 14) return true;
+    }
+    if (char.x + char.r > capX && char.x - char.r < capX + capW) {
+      if (char.y - char.r < p.topH) return true;
+    }
+    if (char.x + char.r > p.x && char.x - char.r < p.x + PIPE_W) {
+      if (char.y + char.r > p.topH + GAP + 14) return true;
+    }
+    if (char.x + char.r > capX && char.x - char.r < capX + capW) {
+      if (char.y + char.r > p.topH + GAP) return true;
+    }
+  }
+  return false;
+}
+
+function spawnBomb() {
+  const side = Math.floor(Math.random() * 4);
+  let bx, by;
+  if (side === 0) { bx = Math.random()*W; by = -30; }
+  else if (side === 1) { bx = Math.random()*W; by = H+30; }
+  else if (side === 2) { bx = -30; by = Math.random()*H; }
+  else { bx = W+30; by = Math.random()*H; }
+  const fuseTime = 200 + Math.random() * 120;
+  bombs.push({ x: bx, y: by, r: 18, fuseTime, fuseLeft: fuseTime, exploded: false, blastR: 0, blastMax: 80 });
+}
+
+function dist(a, b) { return Math.hypot(a.x - b.x, a.y - b.y); }
+
+function emitParticles(x, y, color, count, spread) {
+  for (let i = 0; i < count; i++) {
+    const angle = Math.random() * Math.PI * 2, speed = 2 + Math.random() * spread;
+    particles.push({ x, y, vx: Math.cos(angle)*speed, vy: Math.sin(angle)*speed, life: 1, decay: 0.02+Math.random()*0.03, r: 2+Math.random()*4, color });
+  }
+}
+
+function drawChar() {
+  ctx.save();
+  const px = char.x, py = char.y;
+  char.trail.push({ x: px, y: py });
+  if (char.trail.length > 18) char.trail.shift();
+  char.trail.forEach((p, i) => {
+    const a = i / char.trail.length * 0.3, r = char.r * (i / char.trail.length) * 0.8;
+    ctx.beginPath(); ctx.arc(p.x, p.y, r, 0, Math.PI*2);
+    ctx.fillStyle = `rgba(0,255,200,${a})`; ctx.fill();
+  });
+  const gradient = ctx.createRadialGradient(px, py, 0, px, py, handOpen ? 30 : 18);
+  gradient.addColorStop(0, handOpen ? 'rgba(0,255,200,0.2)' : 'rgba(255,68,68,0.2)');
+  gradient.addColorStop(1, 'transparent');
+  ctx.beginPath(); ctx.arc(px, py, handOpen ? 30 : 18, 0, Math.PI*2);
+  ctx.fillStyle = gradient; ctx.fill();
+  ctx.beginPath(); ctx.arc(px, py, char.r, 0, Math.PI*2);
+  const bg = ctx.createRadialGradient(px-6, py-6, 2, px, py, char.r);
+  bg.addColorStop(0, handOpen ? '#00ffcc' : '#ff4444');
+  bg.addColorStop(1, handOpen ? '#007766' : '#880000');
+  ctx.fillStyle = bg; ctx.fill();
+  ctx.strokeStyle = handOpen ? '#00ffff' : '#ff8888'; ctx.lineWidth = 2; ctx.stroke();
+  ctx.fillStyle = '#fff';
+  ctx.beginPath(); ctx.arc(px-8, py-6, 5, 0, Math.PI*2); ctx.fill();
+  ctx.beginPath(); ctx.arc(px+8, py-6, 5, 0, Math.PI*2); ctx.fill();
+  ctx.fillStyle = '#111';
+  ctx.beginPath(); ctx.arc(px-7, py-6, 2.5, 0, Math.PI*2); ctx.fill();
+  ctx.beginPath(); ctx.arc(px+9, py-6, 2.5, 0, Math.PI*2); ctx.fill();
+  ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.arc(px, py+5, 8, 0.2, Math.PI-0.2); ctx.stroke();
+  ctx.restore();
+}
+
+function drawBomb(b) {
+  if (b.exploded) {
+    const prog = b.blastR/b.blastMax, a = (1-prog)*0.7;
+    const g = ctx.createRadialGradient(b.x,b.y,0,b.x,b.y,b.blastR);
+    g.addColorStop(0,`rgba(255,220,50,${a})`); g.addColorStop(0.4,`rgba(255,100,0,${a*0.7})`); g.addColorStop(1,'rgba(255,0,0,0)');
+    ctx.beginPath(); ctx.arc(b.x,b.y,b.blastR,0,Math.PI*2); ctx.fillStyle=g; ctx.fill();
+    b.blastR+=5; return;
+  }
+  const ratio = b.fuseLeft/b.fuseTime, danger = ratio<0.3;
+  const pulse = Math.sin(frameCount*(danger?0.4:0.15))*0.3+0.7;
+  ctx.save();
+  ctx.beginPath(); ctx.arc(b.x,b.y,b.r,0,Math.PI*2);
+  ctx.fillStyle=danger?'#cc2200':'#222';
+  ctx.strokeStyle=danger?`rgba(255,80,0,${pulse})`:'#555';
+  ctx.lineWidth=danger?3:2; ctx.fill(); ctx.stroke();
+  ctx.fillStyle='#ff9900'; ctx.beginPath(); ctx.arc(b.x,b.y-b.r+4,4,0,Math.PI*2); ctx.fill();
+  const fuseLen=14*ratio;
+  ctx.strokeStyle='#ffaa00'; ctx.lineWidth=2; ctx.beginPath();
+  ctx.moveTo(b.x,b.y-b.r);
+  ctx.bezierCurveTo(b.x+8,b.y-b.r-6,b.x+14,b.y-b.r-fuseLen,b.x+10,b.y-b.r-fuseLen-4);
+  ctx.stroke();
+  if (danger) {
+    const sx=b.x+10, sy=b.y-b.r-fuseLen-4;
+    const sg=ctx.createRadialGradient(sx,sy,0,sx,sy,8*pulse);
+    sg.addColorStop(0,'rgba(255,255,100,0.9)'); sg.addColorStop(1,'rgba(255,120,0,0)');
+    ctx.beginPath(); ctx.arc(sx,sy,8*pulse,0,Math.PI*2); ctx.fillStyle=sg; ctx.fill();
+  }
+  ctx.fillStyle='#fff'; ctx.font='bold 10px monospace'; ctx.textAlign='center';
+  ctx.fillText(Math.ceil(b.fuseLeft/60)+'s',b.x,b.y+4);
+  ctx.restore();
+}
+
+function drawBG() {
+  const sky = ctx.createLinearGradient(0,0,0,H);
+  sky.addColorStop(0,'#1a1a3a'); sky.addColorStop(1,'#0d0d20');
+  ctx.fillStyle = sky; ctx.fillRect(0,0,W,H);
+  ctx.fillStyle='rgba(255,255,255,0.5)';
+  for (let i=0;i<60;i++) {
+    const sx=(i*137+50)%W, sy=(i*97+30)%(H*0.6);
+    const ss=Math.sin(frameCount*0.02+i)*0.3+0.7;
+    ctx.globalAlpha=ss*0.6; ctx.fillRect(sx,sy,1.5,1.5);
+  }
+  ctx.globalAlpha=1;
+  ctx.fillStyle='#1a4a08'; ctx.fillRect(0,H-40,W,40);
+  ctx.fillStyle='#2a6a12'; ctx.fillRect(0,H-40,W,10);
+}
+
+function gameLoop() {
+  if (!gameRunning) return;
+  frameCount++;
+  ctx.clearRect(0,0,W,H);
+  drawBG();
+
+  if (explosionFlash > 0) {
+    ctx.fillStyle=`rgba(255,80,0,${explosionFlash*0.5})`; ctx.fillRect(0,0,W,H);
+    explosionFlash -= 0.05;
+  }
+
+  pipeSpeed = PIPE_SPEED_BASE + score * 0.08;
+
+  if (frameCount % 150 === 0) spawnPipe();
+  if (frameCount % bombSpawnRate === 0) { spawnBomb(); bombSpawnRate = Math.max(60, bombSpawnRate-5); }
+
+  for (let i = pipes.length-1; i >= 0; i--) {
+    pipes[i].x -= pipeSpeed;
+    if (pipes[i].x + PIPE_W + 14 < 0) { pipes.splice(i,1); continue; }
+    drawPipe(pipes[i]);
+  }
+
+  if (cameraReady && handOpen) {
+    const tx = handX*W, ty = handY*H;
+    char.vx += (tx-char.x)*0.08; char.vy += (ty-char.y)*0.08;
+    char.vx *= 0.8; char.vy *= 0.8;
+    char.x += char.vx; char.y += char.vy;
+    char.x = Math.max(char.r, Math.min(W-char.r, char.x));
+    char.y = Math.max(char.r, Math.min(H-char.r-40, char.y));
+    if (frameCount%3===0) emitParticles(char.x, char.y, '#00ffcc', 2, 3);
+    if (frameCount%60===0) { score++; updateHUD(); }
+  }
+
+  if (checkPipeCollision()) {
+    deathReason = 'Hit a pipe!';
+    emitParticles(char.x, char.y, '#44ff44', 30, 8);
+    emitParticles(char.x, char.y, '#00ff88', 20, 5);
+    explosionFlash = 0.6;
+    gameOver(); return;
+  }
+
+  for (let i=bombs.length-1;i>=0;i--) {
+    const b=bombs[i];
+    if (b.exploded) { if(b.blastR>b.blastMax){bombs.splice(i,1);continue;} drawBomb(b);continue; }
+    b.fuseLeft--;
+    const d=dist(char,b);
+    if (d<char.r+b.r+4) {
+      b.exploded=true; b.fuseLeft=0; explosionFlash=1;
+      emitParticles(b.x,b.y,'#ff6600',30,8); emitParticles(b.x,b.y,'#ffcc00',20,5);
+      deathReason='Hit by a bomb!'; gameOver(); return;
+    }
+    if (b.fuseLeft<=0) {
+      b.exploded=true; emitParticles(b.x,b.y,'#ff4400',20,8);
+      if (d<b.blastMax+char.r) { explosionFlash=1; deathReason='Caught in blast!'; gameOver(); return; }
+    }
+    drawBomb(b);
+  }
+
+  drawChar();
+
+  for (let i=particles.length-1;i>=0;i--) {
+    const p=particles[i];
+    p.x+=p.vx; p.y+=p.vy; p.vy+=0.1; p.life-=p.decay;
+    if(p.life<=0){particles.splice(i,1);continue;}
+    ctx.globalAlpha=p.life; ctx.fillStyle=p.color;
+    ctx.beginPath(); ctx.arc(p.x,p.y,p.r*p.life,0,Math.PI*2); ctx.fill();
+    ctx.globalAlpha=1;
+  }
+
+  requestAnimationFrame(gameLoop);
+}
+
+function updateHUD() {
+  document.getElementById('scoreDisplay').textContent = score;
+  if (score > highScore) highScore = score;
+  document.getElementById('highDisplay').textContent = highScore;
+}
+
+function gameOver() {
+  gameRunning = false;
+  lastScore = score;
+  if (lastScore > highScore) highScore = lastScore;
+  document.getElementById('homeScore').textContent = lastScore;
+  document.getElementById('homeHigh').textContent = highScore;
+  document.getElementById('goScoreVal').textContent = lastScore;
+  document.getElementById('goReason').textContent = deathReason;
+  document.getElementById('goTitle').textContent = deathReason.includes('pipe') ? 'Crashed!' : 'Blast!';
+  const isNew = lastScore >= highScore && lastScore > 0;
+  document.getElementById('goHighMsg').textContent = isNew ? '★ New High Score! ★' : 'Best: ' + highScore;
+  document.getElementById('gameOverScreen').style.display = 'flex';
+  setTimeout(() => {
+    document.getElementById('gameOverScreen').style.display = 'none';
+    document.getElementById('gameScreen').style.display = 'none';
+    document.getElementById('homeScreen').style.display = 'flex';
+  }, 8000);
+}
+
+function restartGame() {
+  document.getElementById('gameOverScreen').style.display = 'none';
+  resetGame(); gameRunning = true; gameLoop();
+}
+
+function resetGame() {
+  score=0; bombs.length=0; pipes.length=0; particles.length=0;
+  char.x=W*0.25; char.y=H/2; char.vx=0; char.vy=0; char.trail=[];
+  explosionFlash=0; frameCount=0; bombSpawnRate=140; pipeSpeed=PIPE_SPEED_BASE; deathReason='';
+  updateHUD();
+}
+
+let handsReady = false;
+function initCamera() {
+  const hands = new Hands({ locateFile: f=>`https://cdn.jsdelivr.net/npm/@mediapipe/hands/${f}` });
+  hands.setOptions({ maxNumHands:1, modelComplexity:1, minDetectionConfidence:0.7, minTrackingConfidence:0.5 });
+  hands.onResults(results => {
+    if (!gameRunning) return;
+    const gi = document.getElementById('gestureIndicator');
+    if (results.multiHandLandmarks && results.multiHandLandmarks.length>0) {
+      const lm=results.multiHandLandmarks[0];
+      handX=1-lm[9].x; handY=lm[9].y;
+      const open=[lm[8].y<lm[6].y,lm[12].y<lm[10].y,lm[16].y<lm[14].y,lm[20].y<lm[18].y].filter(Boolean).length;
+      handOpen=open>=3;
+      gi.textContent=handOpen?'✋ Open — Moving':'✊ Fist — Stopped';
+      gi.className=handOpen?'go':'stop';
+      cameraReady=true;
+    } else {
+      gi.textContent='No hand detected'; gi.className='';
+      handOpen=false; cameraReady=false;
+    }
+  });
+  navigator.mediaDevices.getUserMedia({ video:{width:640,height:480} })
+    .then(stream=>{
+      video.srcObject=stream;
+      const cam=new Camera(video,{onFrame:async()=>{await hands.send({image:video});},width:640,height:480});
+      cam.start(); handsReady=true;
+    })
+    .catch(()=>{ document.getElementById('permMsg').textContent='Camera access denied. Please allow and reload.'; });
+}
+
+function startGame() {
+  document.getElementById('homeScreen').style.display='none';
+  document.getElementById('gameScreen').style.display='block';
+  resetGame(); gameRunning=true;
+  if(!handsReady) initCamera();
+  gameLoop();
+}
+</script>
+</body>
+</html>
